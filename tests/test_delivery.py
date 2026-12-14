@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from delivery.audit import check_sbom, evaluate
 from delivery.cluster import Cluster, HEALTHY, PARKED, PENDING, TRIGGERS, RolloutFailure, ready
-from delivery.publish import Incidents, Superseded, reconcile
+from delivery.publish import Incidents, Superseded, reconcile, verify_in_registry
 from delivery.release import candidate
 from delivery.tools import CommandError, Failure, Registry, retry
 
@@ -113,6 +113,20 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(self.tags["rolling"], OLD)
         self.cluster.activate.assert_called_once_with(OLD)
         self.approve.assert_not_called()
+
+    def test_registry_only_verifies_previous_signature_and_preserves_rolling(self):
+        for _ in range(2):
+            self.assertEqual(verify_in_registry(NEW, self.registry, self.audit, self.approve, lambda: True), [])
+        self.approve.assert_called_once_with(NEW)
+        self.audit.verify.assert_called_once_with(NEW)
+        self.assertEqual(self.tags, {"rolling": OLD, "verified": NEW})
+        self.audit.scan.return_value = ["HIGH TEST-001"]
+        self.assertTrue(verify_in_registry(OLD, self.registry, self.audit, self.approve, lambda: True))
+        self.assertEqual(self.tags["verified"], NEW)
+        self.tags["withdrawn-" + NEW[7:]] = NEW
+        self.audit.scan.return_value = []
+        self.assertTrue(verify_in_registry(NEW, self.registry, self.audit, self.approve, lambda: True))
+        self.approve.assert_called_once()
 
     def test_running_block_does_not_prevent_remediation(self):
         self.audit.scan.side_effect = lambda value: ["critical in old pod"] if value == OLD else []

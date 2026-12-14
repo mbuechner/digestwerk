@@ -30,5 +30,6 @@ jobs:
       ready_path: /ready
       app_purl: 'pkg:npm/ms@'
       audit_digest: ${{ inputs.digest || '' }}
+      registry_only: ${{ vars.DIGESTWERK_REGISTRY_ONLY == 'true' }}
     secrets:
       OPENSHIFT_KUBECONFIG: ${{ secrets.CLOCK_OPENSHIFT_KUBECONFIG }}

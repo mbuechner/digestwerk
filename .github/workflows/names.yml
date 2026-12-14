@@ -30,5 +30,6 @@ jobs:
       ready_path: /health/ready
       app_purl: 'pkg:pypi/idna@'
       audit_digest: ${{ inputs.digest || '' }}
+      registry_only: ${{ vars.DIGESTWERK_REGISTRY_ONLY == 'true' }}
     secrets:
       OPENSHIFT_KUBECONFIG: ${{ secrets.NAMES_OPENSHIFT_KUBECONFIG }}

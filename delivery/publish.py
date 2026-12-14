@@ -38,6 +38,24 @@ def recover(registry, cluster):
     return healthy
 
 
+def verify_in_registry(value, registry, audit, approve, current):
+    if not current():
+        raise Superseded
+    if registry.lookup("withdrawn-" + value[7:]):
+        return [f"Kandidat `{value}` bleibt zurückgezogen. Korrigierten Stand mergen."]
+    if findings := audit.scan(value):
+        return [f"Freigabe für `{value}` gesperrt. Paket aktualisieren oder befristete Ausnahme prüfen.", *findings]
+    if registry.lookup("verified") == value:
+        audit.verify(value)
+    else:
+        approve(value)
+        if not current():
+            raise Superseded
+        registry.tag(value, "verified")
+    summary(f"GHCR bestätigt `{registry.image}:verified` auf `{value}` mit Image-Signatur und CycloneDX-Attestierung.")
+    return []
+
+
 def reconcile(value, registry, cluster, audit, approve, current, log=summary):
     healthy = recover(registry, cluster)
     running = cluster.running()
@@ -142,10 +160,11 @@ def publish():
         summary("Historische Digestprüfung abgeschlossen. Befunde stehen im Scanbericht.")
         return []
 
+    registry_only = os.environ.get("REGISTRY_ONLY") == "true"
     cluster = Cluster(service, registry)
     config = Path(os.environ["KUBECONFIG"])
     configured = config.is_file() and config.stat().st_size > 0
-    if configured:
+    if configured and not registry_only:
         # Finish an interrupted rollback even if today's build or scanner fails.
         recover(registry, cluster)
     release = Release(source, os.environ["CONTEXT"], service, os.environ["DEFAULT_BRANCH"], repo)
@@ -156,16 +175,17 @@ def publish():
     summary(f"Release `{release.tag}` · {'gebaut' if built else 'wiederverwendet'} · `{registry.ref(value)}`")
     registry.check_release(value, release)
     sbom = audit.inventory(value)
-    audit.scan(value)
-    if not configured:
-        raise Failure("OPENSHIFT_KUBECONFIG für den Dienst konfigurieren")
-
     def approve(target):
         registry.require_public(target)
         retry(lambda: run("docker", "pull", "--platform=linux/amd64", registry.ref(target)))
         smoke("docker", registry.ref(target), int(os.environ["PORT"]), os.environ["READY_PATH"])
         audit.sign(target, sbom)
 
+    if registry_only:
+        return verify_in_registry(value, registry, audit, approve, release.current)
+    if not configured:
+        audit.scan(value)
+        raise Failure("OPENSHIFT_KUBECONFIG für den Dienst konfigurieren")
     return reconcile(value, registry, cluster, audit, approve, release.current)
 
 
@@ -189,7 +209,7 @@ def main():
         if problems:
             summary("### Eingriff erforderlich\n" + "\n".join(f"- {p}" for p in problems))
         Incidents(os.environ["GITHUB_REPOSITORY"], os.environ["SERVICE"]).sync(problems, url)
-        decision = "held" if problems else "healthy"
+        decision = "held" if problems else ("verified" if os.environ.get("REGISTRY_ONLY") == "true" else "healthy")
     if path := os.environ.get("GITHUB_OUTPUT"):
         with open(path, "a", encoding="utf-8") as file:
             file.write(f"decision={decision}\n")

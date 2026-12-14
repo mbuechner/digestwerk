@@ -90,19 +90,24 @@ class Inspector:
         retry(lambda: run("cosign", "attest", "--yes", *signing, "--type", "cyclonedx", "--predicate", str(sbom),
                           "--bundle", proof + ".cdx.sigstore.json", ref))
         retry(lambda: run("cosign", "sign", "--yes", *signing, "--bundle", proof + ".image.sigstore.json", ref))
+        self.verify(value, sbom=sbom, verification=verification)
+
+    def verify(self, value, *, sbom=None, verification=None):
+        ref = self.registry.ref(value)
         if verification is None:
             verification = ["--certificate-identity", "https://github.com/" + os.environ["SIGNER_WORKFLOW"],
                             "--certificate-oidc-issuer", "https://token.actions.githubusercontent.com",
                             "--certificate-github-workflow-repository", os.environ["GITHUB_REPOSITORY"]]
         retry(lambda: run("cosign", "verify", *verification, ref))
         raw = retry(lambda: run("cosign", "verify-attestation", *verification, "--type", "cyclonedx", ref))
-        expected = json.loads(sbom.read_text(encoding="utf-8"))
+        expected = json.loads(sbom.read_text(encoding="utf-8")) if sbom else None
         for line in raw.splitlines():
             envelopes = json.loads(line)
             for envelope in envelopes if isinstance(envelopes, list) else [envelopes]:
                 statement = json.loads(base64.b64decode(envelope["payload"]))
                 subjects = {s["digest"].get("sha256") for s in statement["subject"]}
-                if value[7:] in subjects and statement["predicate"] == expected:
+                if value[7:] in subjects and (expected is None or statement["predicate"] == expected):
+                    check_sbom(statement["predicate"], self.app_purl)
                     return
         raise Failure("Signierte SBOM stimmt nicht mit Digest und lokalem Inventar überein")
 
