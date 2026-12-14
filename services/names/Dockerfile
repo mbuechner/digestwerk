@@ -3,7 +3,7 @@ WORKDIR /build
 COPY requirements.txt .
 RUN pip install --no-cache-dir --no-deps --only-binary=:all: --target=/deps -r requirements.txt
 
-FROM docker.io/library/python:3.13-alpine@sha256:758d04216452bb905dc25d2c34792b88c111eb4306b754a4cabb655293fca8a5
+FROM docker.io/library/python:3.13-alpine@sha256:b47659d21a60135f52f162f9a9234784dcef99bdbaf6cd57c8486bfd0eddb29d
 RUN python -m pip uninstall -y pip && rm -rf /usr/local/lib/python3.13/ensurepip
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/app/deps
 WORKDIR /app
