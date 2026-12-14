@@ -1,0 +1,42 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: delivery-access
+parameters:
+  - name: NAME
+    required: true
+objects:
+  - apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: delivery-${NAME}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: delivery-${NAME}
+    rules:
+      - apiGroups: ["apps"]
+        resources: ["deployments"]
+        resourceNames: ["${NAME}"]
+        verbs: ["get", "patch"]
+      - apiGroups: ["image.openshift.io"]
+        resources: ["imagestreams"]
+        resourceNames: ["${NAME}"]
+        verbs: ["get", "update"]
+      - apiGroups: ["image.openshift.io"]
+        resources: ["imagestreamimports"]
+        verbs: ["create"]
+      - apiGroups: [""]
+        resources: ["pods"]
+        verbs: ["list"]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: delivery-${NAME}
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: delivery-${NAME}
+    subjects:
+      - kind: ServiceAccount
+        name: delivery-${NAME}

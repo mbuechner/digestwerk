@@ -1,0 +1,152 @@
+name: Container delivery
+on:
+  workflow_call:
+    inputs:
+      service:
+        type: string
+        required: true
+      context:
+        type: string
+        default: '.'
+      test_command:
+        type: string
+        required: true
+      port:
+        type: number
+        required: true
+      ready_path:
+        type: string
+        required: true
+      app_purl:
+        description: Expected application package URL prefix in the image SBOM
+        type: string
+        required: true
+      audit_digest:
+        description: Inspect this historical digest without changing release, tags or cluster
+        type: string
+        default: ''
+    secrets:
+      OPENSHIFT_KUBECONFIG:
+        description: Base64 kubeconfig scoped to the service namespace
+        required: false
+    outputs:
+      decision:
+        description: healthy, held, audited or superseded
+        value: ${{ jobs.publish.outputs.decision }}
+permissions: {}
+
+jobs:
+  checks:
+    name: checks
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - name: Check external image pins
+        working-directory: platform
+        env:
+          CONTEXT: ${{ inputs.context }}
+        run: python -c 'import os; from pathlib import Path; from delivery.release import validate_bases; validate_bases(Path("../source", os.environ["CONTEXT"], "Dockerfile"))'
+      - name: Test service
+        working-directory: source/${{ inputs.context }}
+        env:
+          TEST_COMMAND: ${{ inputs.test_command }}
+        run: bash -euo pipefail -c "$TEST_COMMAND"
+
+  publish:
+    name: Release and rollout
+    outputs:
+      decision: ${{ steps.delivery.outputs.decision }}
+    needs: checks
+    if: >-
+      !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      ((github.event_name == 'push' && needs.checks.result == 'success') ||
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: delivery-${{ github.repository }}-${{ inputs.service }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: platform
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: inputs.audit_digest == ''
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.12.0
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - id: syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.57.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: inputs.audit_digest == ''
+      - uses: redhat-actions/openshift-tools-installer@bf1d8fd8fa963cff1d33688473e51f948748991e # v3.3
+        if: inputs.audit_digest == ''
+        with:
+          oc: '4.19'
+      - name: Configure namespace access
+        if: inputs.audit_digest == ''
+        env:
+          CONFIG: ${{ secrets.OPENSHIFT_KUBECONFIG }}
+        run: |
+          umask 077
+          printf '%s' "$CONFIG" | base64 --decode > "$RUNNER_TEMP/cluster-config"
+      - name: Check release, candidate and running pods
+        id: delivery
+        env:
+          PYTHONPATH: ${{ github.workspace }}/platform
+          GH_TOKEN: ${{ github.token }}
+          KUBECONFIG: ${{ runner.temp }}/cluster-config
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DELIVERY_ASSIGNEE: ${{ vars.DELIVERY_ASSIGNEE }}
+          SIGNER_WORKFLOW: ${{ job.workflow_ref }}
+          SERVICE: ${{ inputs.service }}
+          CONTEXT: ${{ inputs.context }}
+          PORT: ${{ inputs.port }}
+          READY_PATH: ${{ inputs.ready_path }}
+          APP_PURL: ${{ inputs.app_purl }}
+          AUDIT_DIGEST: ${{ inputs.audit_digest }}
+        run: python -m delivery.publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence-${{ inputs.service }}-${{ github.run_attempt }}
+          path: evidence/*.json
+          if-no-files-found: ignore
+          retention-days: 30

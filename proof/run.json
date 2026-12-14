@@ -1,0 +1,31 @@
+{
+  "branch": "renovate/ms-2.1.x",
+  "pr_head": "f9f061c1f53ccc95d533e9e70bbc46ccfe66efdc",
+  "release_commit": "45a92c25e3bfe2a437594547b4b5dcdef7025003",
+  "release_tag": "clock-45a92c25e3bfe2a437594547b4b5dcdef7025003",
+  "initial": "sha256:785c75ea449b17f352321d37500c1d5d05e4ab24f4e807dcf7819d2d193d97ab",
+  "base_update": "sha256:62868104340c6d512fcfb701d8304d0ba5722243cecc7cf6511a0d5bc204a98e",
+  "patched": "sha256:30d13a79c7a66c595c9c7e823ecb27ed5fcd363607531a03db536c9a5057ded0",
+  "delivered_http": {
+    "minute": 60000,
+    "library": "2.1.3"
+  },
+  "unchanged_rescan": {
+    "digest": "sha256:62868104340c6d512fcfb701d8304d0ba5722243cecc7cf6511a0d5bc204a98e",
+    "trivy_scans": [
+      "2026-12-14T07:47:40.1451791+01:00",
+      "2026-12-14T07:47:43.9900827+01:00"
+    ],
+    "new_builds": 0
+  },
+  "real_scan_blockers": [],
+  "patch_gate": "Trivy",
+  "withdrawn": "sha256:fc67d96c5fb9b31d3132c3bfc82280dca450d9edd472498357d2dd4d1a1dd85c",
+  "restored": "sha256:30d13a79c7a66c595c9c7e823ecb27ed5fcd363607531a03db536c9a5057ded0",
+  "builds": 4,
+  "notifications_during_persistent_block": 1,
+  "rollback_http": {
+    "minute": 60000,
+    "library": "2.1.3"
+  }
+}

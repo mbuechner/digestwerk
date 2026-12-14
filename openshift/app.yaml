@@ -1,0 +1,87 @@
+apiVersion: template.openshift.io/v1
+kind: Template
+metadata:
+  name: digest-delivery
+parameters:
+  - name: NAME
+    required: true
+  - name: IMAGE
+    description: GHCR repository without tag
+    required: true
+  - name: PORT
+    required: true
+  - name: READY_PATH
+    required: true
+objects:
+  - apiVersion: image.openshift.io/v1
+    kind: ImageStream
+    metadata:
+      name: ${NAME}
+    spec:
+      tags:
+        - name: rolling
+          from:
+            kind: DockerImage
+            name: ${IMAGE}:rolling
+          importPolicy:
+            scheduled: true
+          referencePolicy:
+            type: Source
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: ${NAME}
+      annotations:
+        image.openshift.io/triggers: >-
+          [{"from":{"kind":"ImageStreamTag","name":"${NAME}:rolling"},"fieldPath":"spec.template.spec.containers[?(@.name==\"app\")].image"}]
+    spec:
+      replicas: 1
+      progressDeadlineSeconds: 180
+      strategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxUnavailable: 0
+          maxSurge: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/instance: ${NAME}
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/instance: ${NAME}
+        spec:
+          automountServiceAccountToken: false
+          nodeSelector:
+            kubernetes.io/arch: amd64
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: app
+              image: ${IMAGE}:rolling
+              ports:
+                - name: http
+                  containerPort: ${{PORT}}
+              readinessProbe:
+                httpGet:
+                  path: ${READY_PATH}
+                  port: http
+                periodSeconds: 3
+                timeoutSeconds: 2
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: ${NAME}
+    spec:
+      selector:
+        app.kubernetes.io/instance: ${NAME}
+      ports:
+        - name: http
+          port: ${{PORT}}
+          targetPort: http

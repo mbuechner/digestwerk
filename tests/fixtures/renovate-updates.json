@@ -1,0 +1,19 @@
+{
+  "renovateVersion": "45.22.0",
+  "base": {
+    "depName": "docker.io/library/node",
+    "currentValue": "24-alpine",
+    "newValue": "24-alpine",
+    "currentDigest": "sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c",
+    "newDigest": "sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54",
+    "updateType": "digest"
+  },
+  "library": {
+    "depName": "ms",
+    "currentValue": "2.1.2",
+    "newValue": "2.1.3",
+    "newDigest": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==",
+    "branchName": "renovate/ms-2.1.x",
+    "updateType": "patch"
+  }
+}
