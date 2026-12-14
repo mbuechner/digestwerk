@@ -25,13 +25,17 @@ on:
         description: Inspect this historical digest without changing release, tags or cluster
         type: string
         default: ''
+      registry_only:
+        description: Publish a verified GHCR tag without deploying to a cluster
+        type: boolean
+        default: false
     secrets:
       OPENSHIFT_KUBECONFIG:
         description: Base64 kubeconfig scoped to the service namespace
         required: false
     outputs:
       decision:
-        description: healthy, held, audited or superseded
+        description: healthy, verified, held, audited or superseded
         value: ${{ jobs.publish.outputs.decision }}
 permissions: {}
 
@@ -116,11 +120,11 @@ jobs:
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: inputs.audit_digest == ''
       - uses: redhat-actions/openshift-tools-installer@bf1d8fd8fa963cff1d33688473e51f948748991e # v3.3
-        if: inputs.audit_digest == ''
+        if: inputs.audit_digest == '' && !inputs.registry_only
         with:
           oc: '4.19'
       - name: Configure namespace access
-        if: inputs.audit_digest == ''
+        if: inputs.audit_digest == '' && !inputs.registry_only
         env:
           CONFIG: ${{ secrets.OPENSHIFT_KUBECONFIG }}
         run: |
@@ -142,6 +146,7 @@ jobs:
           READY_PATH: ${{ inputs.ready_path }}
           APP_PURL: ${{ inputs.app_purl }}
           AUDIT_DIGEST: ${{ inputs.audit_digest }}
+          REGISTRY_ONLY: ${{ inputs.registry_only }}
         run: python -m delivery.publish
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
