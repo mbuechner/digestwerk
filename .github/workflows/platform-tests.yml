@@ -1,5 +1,13 @@
 name: Platform
-on: [pull_request, push]
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+    inputs:
+      live_patch:
+        description: Gate the library patch on today's Trivy database
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -10,3 +18,39 @@ jobs:
         with:
           persist-credentials: false
       - run: python -m unittest discover -s tests -v
+
+  registry:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: regclient/actions/regctl-installer@dd58ad94f76adb73d8ac1bf75ed25f01545d5b32 # v0.2.0
+        with:
+          release: v0.12.0
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+      - id: syft
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          syft-version: v1.57.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Replay base update, rescan, hold and rollback in Podman
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+          LIVE_PATCH: ${{ inputs.live_patch }}
+          PYTHONUNBUFFERED: 1
+        run: |
+          args=()
+          if [[ "$LIVE_PATCH" == "true" ]]; then args+=(--live-patch); fi
+          python -m tests.registry_acceptance "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: podman-acceptance
+          path: evidence/clock/
+          if-no-files-found: warn
+          retention-days: 30

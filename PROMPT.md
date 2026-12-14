@@ -4,6 +4,6 @@ Arbeite im aktuellen Checkout. Nutze [Digestwerk](https://github.com/mbuechner/d
 
 Übernimm Lockfiles, Paketmanager, Build-Kontexte und Zielarchitektur des Projekts. Binde das gemeinsame Renovate-Preset ein und pinne den wiederverwendbaren Workflow auf eine geprüfte Commit-SHA. Konfiguriere jeden Dienst passend. Prüfe bei einem Worker oder Batch-Job, welche native Betriebsprobe funktioniert. Wenn der Workflow dafür eine Erweiterung braucht, begründe und teste sie.
 
-Führe einen Bibliothekspatch vom PR über den Release-Commit bis zum Image-Digest. Prüfe CycloneDX-Inventar, Scan und Signatur vor der Promotion. Belege vier Fälle: Basiswechsel mit genau einem Build, Rescan ohne Rebuild, wiederkehrender Blocker mit einer Meldung und unverändertem Rolling-Tag sowie Rollback zum letzten gesunden Digest einschließlich Pod-`imageID`.
+Führe einen Bibliothekspatch vom Renovate-PR über den veröffentlichten Git-Release bis zum Image-Digest. Prüfe CycloneDX-Inventar für App und Betriebssystem, Scan und Signatur vor der Freigabe. Belege den Basiswechsel mit genau einem Build, den Rescan ohne Neubau, den wiederkehrenden Blocker mit einer Meldung und stabilem Rolling-Tag sowie den Rollback zum letzten gesunden Digest einschließlich Pod-`imageID`.
 
-Verwende für Live-Tests den freigegebenen Test-Namespace und dessen Secret-Verwaltung. Dokumentiere Befehle, Digests, Nachweise und noch offene Prüfungen kurz in der README.
+Übernimm geeignete Digest- und Patch-Updates nach den Pflichtchecks. Lass Hauptversionen zur Prüfung offen. Nutze für Live-Rollouts den freigegebenen Test-Namespace. Fehlt er, teste bis GHCR. Dokumentiere Befehle, Digests, Nachweise und offene Prüfungen kurz in der README.
