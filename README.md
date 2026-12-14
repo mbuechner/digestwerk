@@ -1,4 +1,4 @@
-# Vom Renovate-PR bis zum OpenShift-Pod
+# Digestwerk
 
 [clock](.github/workflows/clock.yml) (Node.js, Port 8080, `/ready`) und [names](.github/workflows/names.yml) (Python, Port 8090, `/health/ready`) nutzen denselben [GitHub-Workflow](.github/workflows/delivery.yml). Das [Renovate-Preset](default.json) erlaubt Digest- und Patch-Merges nach grünen Pflichtchecks. Hauptversionen bleiben zur Durchsicht offen.
 
